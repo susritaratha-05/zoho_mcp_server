@@ -1,72 +1,31 @@
+
 # services/leave_service.py
 
 from datetime import datetime, timedelta
 from typing import Any
 
 from db.services.auth_service import get_user
-from utils.logger import get_logger
+from services.auth_service import  get_token 
+from utils.login_response import  get_login_required_response
 
-from client import leave_client   
+from utils.logger import get_logger
+from utils.helpers import is_weekend, normalize_date
+from client import leave_client
 
 logger = get_logger("service_layer - leave_service")
 
 
-LOGIN_REQUIRED_RESPONSE = {
-    "error": "login_required",
-    "message": "🔒 Please login again to continue."
-}
-
-
-# TOKEN
-
-async def get_token(employee_email: str):
-    if not employee_email:
-        return LOGIN_REQUIRED_RESPONSE
-
-    try:
-        user = await get_user(employee_email)
-        if not user:
-            return LOGIN_REQUIRED_RESPONSE
-    except Exception as e:
-        logger.error(f"[Auth] DB error: {e}")
-        return LOGIN_REQUIRED_RESPONSE
-
-    return user.get("access_token")
-
-
-# DATE HELPERS
-
-def normalize_date(date_str: str) -> str:
-    from datetime import datetime
-
-    formats = [
-        "%d-%b-%Y", "%d %B %Y", "%B %d %Y",
-        "%B %d, %Y", "%Y-%m-%d", "%d/%m/%Y"
-    ]
-
-    for fmt in formats:
-        try:
-            return datetime.strptime(date_str, fmt).strftime("%d-%b-%Y")
-        except:
-            continue
-
-    raise ValueError(f"Invalid date: {date_str}")
-
-
-def is_weekend(date_str: str) -> bool:
-    return datetime.strptime(date_str, "%d-%b-%Y").weekday() >= 5
-
 
 # SERVICES
 
-#  1. Leave Balance
+#  Get Leave Balance
 async def get_leave_balance(employee_zoho_id: Any, employee_email: str):
     token = await get_token(employee_email)
-    if isinstance(token, dict):
+
+    if isinstance(token, dict) and token.get("error") == "login_required":
         return token
 
-    response = await leave_client.fetch_leave_balance(token, employee_zoho_id)
-    data = response
+    data = await leave_client.fetch_leave_balance(token, employee_zoho_id)
 
     leave_types = data.get("leavetypes", [])
 
@@ -85,10 +44,11 @@ async def get_leave_balance(employee_zoho_id: Any, employee_email: str):
     }
 
 
-#  2. Leave Records
+#  Get Leave Records
 async def get_leave_records(employee_zoho_id: Any, employee_email: str):
     token = await get_token(employee_email)
-    if isinstance(token, dict):
+
+    if isinstance(token, dict) and token.get("error") == "login_required":
         return token
 
     today = datetime.today()
@@ -114,7 +74,7 @@ async def get_leave_records(employee_zoho_id: Any, employee_email: str):
     return {"leave_records": records}
 
 
-#  3. Apply Leave
+# Apply Leave
 async def apply_leave(
     employee_zoho_id,
     employee_email,
@@ -124,14 +84,18 @@ async def apply_leave(
     leave_reason,
 ):
     token = await get_token(employee_email)
-    if isinstance(token, dict):
+
+    if isinstance(token, dict) and token.get("error") == "login_required":
         return token
 
-    leave_from_date = normalize_date(leave_from_date)
-    leave_to_date = normalize_date(leave_to_date)
+    try:
+        leave_from_date = normalize_date(leave_from_date)
+        leave_to_date = normalize_date(leave_to_date)
+    except ValueError as e:
+        return {"error": str(e)}
 
     if is_weekend(leave_from_date) and is_weekend(leave_to_date):
-        return {"error": "Weekend selected"}
+        return {"error": "Selected dates fall on weekend"}
 
     fmt = "%d-%b-%Y"
     from_dt = datetime.strptime(leave_from_date, fmt)
@@ -157,10 +121,14 @@ async def apply_leave(
     return await leave_client.apply_leave_api(token, input_data)
 
 
-# 4. Cancel Leave
+#  Cancel Leave
 async def cancel_leave(employee_email, leave_record_id):
     token = await get_token(employee_email)
-    if isinstance(token, dict):
+
+    if isinstance(token, dict) and token.get("error") == "login_required":
         return token
 
     return await leave_client.cancel_leave_api(token, leave_record_id)
+
+
+

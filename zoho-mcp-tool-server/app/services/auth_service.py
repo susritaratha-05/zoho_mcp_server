@@ -10,6 +10,7 @@ from utils.config import (
     ZOHO_TOKEN_URL,
 )
 from db.services.auth_service import get_user, update_tokens
+from utils.login_response import get_login_required_response
 
 logger = get_logger("service layer - auth_service")
 
@@ -19,12 +20,12 @@ ZOHO_BASE  = ZOHO_BASE_URL
 OAUTH_BASE = OAUTH_BASE
 LOGIN_URL  = FASTAPI_URL + "/auth/zoho/login"
 
-class LoginRequiredResponse:
-    error = "login_required"
-    message = (
-        "\U0001f512 You are not logged in or your session has expired.\n\n"
-        f"Login here: {LOGIN_URL}"
-    )
+# class LoginRequiredResponse:
+#     error = "login_required"
+#     message = (
+#         "\U0001f512 You are not logged in or your session has expired.\n\n"
+#         f"Login here: {LOGIN_URL}"
+#     )
 
 # LOGIN_REQUIRED_RESPONSE = {
 #     "error": "login_required",
@@ -34,7 +35,7 @@ class LoginRequiredResponse:
 #     ),
 # }
 
-loginRequiredResponse = LoginRequiredResponse()
+# loginRequiredResponse = LoginRequiredResponse()
 
 def auth_header(token: str) -> dict:
     return {"Authorization": f"Zoho-oauthtoken {token}"}
@@ -50,7 +51,7 @@ async def get_token(employee_email: str) -> str | dict:
     4. If refresh fails → return LOGIN_REQUIRED_RESPONSE
     """
     if not employee_email:
-        return loginRequiredResponse
+        return  get_login_required_response()
 
     # Fetch user from DB
     try:
@@ -58,15 +59,15 @@ async def get_token(employee_email: str) -> str | dict:
 
         if not user:
             logger.warning(f"[Auth] User not found in DB: {employee_email}")
-            return loginRequiredResponse
+            return get_login_required_response()
         
     except Exception as error:
         logger.error(f"[Auth] DB error: {error}")
-        return loginRequiredResponse
+        return get_login_required_response()
 
     access_token = user.get("access_token")
     if not access_token:
-        return loginRequiredResponse
+        return get_login_required_response()
 
     # Validate current token
     try:
@@ -80,14 +81,14 @@ async def get_token(employee_email: str) -> str | dict:
             return access_token
     except Exception as error:
         logger.error(f"[Auth] Token validation error: {error}")
-        return loginRequiredResponse
+        return get_login_required_response()
 
     # Token expired → try refresh token to generate the new access token
     logger.info(f"[Auth] Token expired for {employee_email} — attempting refresh")
     refresh_token = user.get("refresh_token")
     if not refresh_token:
         logger.warning(f"[Auth] No refresh token for {employee_email}")
-        return loginRequiredResponse
+        return get_login_required_response()
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:
@@ -103,14 +104,14 @@ async def get_token(employee_email: str) -> str | dict:
 
         if refresh_response.status_code != 200:
             logger.warning(f"[Auth] Refresh failed for {employee_email}")
-            return loginRequiredResponse
+            return get_login_required_response()
 
         token_data       = refresh_response.json()
         new_access_token = token_data.get("access_token")
         expires_in       = token_data.get("expires_in", 3600)
 
         if not new_access_token:
-            return loginRequiredResponse
+            return get_login_required_response()
 
         # Update the database with new access token
         await update_tokens(employee_email, new_access_token, expires_in)
@@ -119,4 +120,4 @@ async def get_token(employee_email: str) -> str | dict:
 
     except Exception as error:
         logger.error(f"[Auth] Refresh error: {error}")
-        return loginRequiredResponse
+        return get_login_required_response()

@@ -6,10 +6,11 @@ from typing import Any
 
 from utils.logger import get_logger
 from utils.config import settings
+from utils.login_response import get_login_required_response
 
 from dataclasses import asdict, dataclass
 
-from services import zoho_service
+from services import employee_service
 
 logger = get_logger("tool_layer - employee_tools")
 
@@ -21,23 +22,26 @@ LOGIN_URL = FASTAPI_URL + "/auth/zoho/login"
 
 
 # TODO: This should be moved to a common utils file, as it's used in multiple places
-LOGIN_REQUIRED_RESPONSE = {
-    "error":    "login_required",
-    "message":  (
-        "\U0001f512 You are not logged in or your session has expired.\n\n"
-        "Please log in with Zoho to continue:\n"
-        f"\U0001f517 {LOGIN_URL}"
-    ),
-}
+# LOGIN_REQUIRED_RESPONSE = {
+#     "error":    "login_required",
+#     "message":  (
+#         "\U0001f512 You are not logged in or your session has expired.\n\n"
+#         "Please log in with Zoho to continue:\n"
+#         f"\U0001f517 {LOGIN_URL}"
+#     ),
+# }
 
 
-@dataclass
-class LoginRequiredResponse:
-    error = "login_required"
-    message = (
-        "\U0001f512 You are not logged in or your session has expired.\n\n"
-        f"Login here: {LOGIN_URL}"
-    )
+# @dataclass
+# class LoginRequiredResponse:
+#     error = "login_required"
+#     message = (
+#         "\U0001f512 You are not logged in or your session has expired.\n\n"
+#         f"Login here: {LOGIN_URL}"
+#     )
+
+def is_login_required_response(res):
+    return isinstance(res, dict) and res.get("error") == "login_required"
 
 #Tool : get_employee_record
 async def get_employee_record(
@@ -54,11 +58,11 @@ async def get_employee_record(
     """
     logger.info(f"[Employee Tool] get_employee_record | email={employee_email}")
     
-    employee_details =  await zoho_service.get_employee(employee_email) 
+    employee_details =  await employee_service.get_employee(employee_email) 
 
-    if employee_details is None or isinstance(employee_details, LoginRequiredResponse):
+    if employee_details is None or is_login_required_response(employee_details):
         logger.warning(f"[Employee Tool] get_employee_record failed for {employee_email}")
-        return asdict(LoginRequiredResponse())
+        return get_login_required_response()
     
     return employee_details
 

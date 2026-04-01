@@ -8,20 +8,21 @@ from typing import Any
 import httpx
 from utils.logger import get_logger
 from utils.config import settings
+from utils.login_response import get_login_required_response
 
 logger = get_logger("mcp_server")
 
 ZOHO_BASE = settings.zoho_base_url
 LOGIN_URL = settings.fastapi_url + "/auth/zoho/login"
 
-class LoginRequiredResponse:
-    error = "login_required"
-    message = (
-        "\U0001f512 You are not logged in or your session has expired.\n\n"
-        f"Login here: {LOGIN_URL}"
-    )
+# class LoginRequiredResponse:
+#     error = "login_required"
+#     message = (
+#         "\U0001f512 You are not logged in or your session has expired.\n\n"
+#         f"Login here: {LOGIN_URL}"
+#     )
 
-loginRequiredResponse = LoginRequiredResponse()
+# loginRequiredResponse = LoginRequiredResponse()
 
 def auth_header(token: str) -> dict:
     return {"Authorization": f"Zoho-oauthtoken {token}"}
@@ -54,4 +55,4 @@ async def fetch_employee(access_token, employee_email):
 
     except Exception as error:
         logger.error(f"[Zoho Client] get_employee_record error: {error}")
-        return loginRequiredResponse
+        return get_login_required_response()

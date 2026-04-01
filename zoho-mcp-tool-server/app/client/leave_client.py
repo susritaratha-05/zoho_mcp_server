@@ -1,5 +1,5 @@
 # client/leave_client.py
-
+import json
 import httpx
 from utils.logger import get_logger
 from utils.config import settings
@@ -56,16 +56,16 @@ async def apply_leave_api(access_token, input_data):
             response = await client.post(
                 f"{ZOHO_BASE}/people/api/forms/json/leave/insertRecord",
                 headers=auth_header(access_token),
-                json={"inputData": input_data},
+                data={"inputData": json.dumps(input_data)},  # ← form data, not json=
             )
 
         logger.info(f"[Leave Client] Apply status={response.status_code}")
+        logger.info(f"[Leave Client] Apply response body: {response.json()}")
         return response.json()
 
     except Exception as error:
         logger.error(f"[Leave Client] apply_leave error: {error}")
         return {"error": str(error)}
-
 
 #  4. Cancel Leave API
 async def cancel_leave_api(access_token, leave_record_id):
